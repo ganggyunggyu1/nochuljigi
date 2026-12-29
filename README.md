@@ -47,6 +47,16 @@ flowchart TD
     J -->|아니요| K[결과를 CSV로 저장하고 시트에 반영]
 ```
 
+## 만들면서 막힌 곳
+
+### 멀쩡한 점검이 실패로 나왔어요
+
+카페 글 주소로 노출을 점검했는데 결과가 모자란다며 실패로 처리된 적이 있어요. 시트 행은 176개인데 결과는 110개였거든요. 원인은 비교하는 방식이었어요. 같은 검색어는 한 번만 검색하는데, 결과 수는 중복을 없애기 전의 행 수와 맞춰 봤어요. 2026년 8월에 검색어의 중복을 없앤 수와 비교하게 고쳤어요. 그 뒤로는 검색어가 겹친다는 이유만으로 실패하지 않아요.
+
+### 하나가 실패하면 나머지도 못 적었어요
+
+점검 대상 여러 개를 함께 돌리다 하나가 실패하면, 검색을 끝낸 나머지 결과도 시트에 적지 못했어요. 실패한 작업이 하나라도 보이면 바로 오류를 내고 전체를 멈추게 짜 둔 탓이었어요. 2026년 7월에 모든 작업의 성공과 실패가 갈릴 때까지 기다리도록 바꿨어요. 그 뒤로는 끝난 대상의 결과를 시트에 적고, 실패한 대상만 따로 알려요.
+
 ## 쓰는 법
 
 [노출지기 소개 페이지](https://blog-cron-bot-production.up.railway.app/landing)에서 서비스를 먼저 둘러볼 수 있어요. 운영 대시보드에 로그인해 확인할 작업을 선택하고 실행해요. 정기 점검은 예약한 시각에 시작해요.
@@ -54,3 +64,29 @@ flowchart TD
 ## 시험
 
 우리 글이 검색 목록 맨 앞에 있으면 순위가 1로 나오는지, 작성자 표시가 달라도 글 주소로 찾는지 확인해요. 재시도 횟수를 다 쓴 작업은 실패로 처리하고, 여전히 실행 중인 작업은 그대로 두는지도 검사해요.
+
+## 예제 코드
+
+서비스의 순위 규칙만 떼어 새로 쓴 코드예요. 코드는 [examples/rank.ts](examples/rank.ts), 시험은 [examples/rank.test.ts](examples/rank.test.ts)에 있어요. Node 22.18 이상이면 설치할 것 없이 아래 한 줄로 돌아가요.
+
+```bash
+node --test examples/rank.test.ts
+```
+
+```ts
+export function judge(topics: Topic[], blog: OurBlog): Verdict {
+  for (const { name, posts } of countEachLinkOnce(topics)) {
+    const index = posts.findIndex((post) => isOurPost(post, blog));
+    if (index === -1) continue;
+    const { title, link } = posts[index];
+    return { found: true, topic: name, rank: index + 1, title, link };
+  }
+  return { found: false };
+}
+
+export function nextRecord(previous: Verdict | undefined, search: Search, blog: OurBlog) {
+  // 못 읽은 것은 '못 찾음'이 아니라서 지난 값을 그대로 둬요
+  if (!search.readable) return previous;
+  return judge(search.topics, blog);
+}
+```
